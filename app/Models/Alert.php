@@ -217,8 +217,8 @@ class Alert extends Model
         $what  = $this->smsTotal() === 1 ? 'mobile number' : 'mobile numbers';
 
         return match ($this->smsState()) {
-            'sent'    => "Texted to {$sent} {$what}.",
-            'partial' => "Texted to {$sent} of {$total} {$what}. {$this->sms_note}",
+            'sent'    => "Sent to {$sent} {$what}.",
+            'partial' => "Sent to {$sent} of {$total} {$what}. {$this->sms_note}",
             'failed'  => "The text didn't go out. {$this->sms_note}",
             'none'    => $this->sms_note,
             'off'     => 'Not texted: ' . lcfirst((string) $this->sms_note),
@@ -226,12 +226,18 @@ class Alert extends Model
         };
     }
 
-    /** A few words for Active Alerts: "Texted to 523", "Text not sent". */
+    /**
+     * A few words for Active Alerts: "Sent to 523 recipients", "Sent not
+     * sent". "Recipients" fits every audience — residents, responders or
+     * both — where a bare number didn't say what was being counted.
+     */
     public function smsShort(): ?string
     {
+        $sent = (int) $this->sms_sent;
+
         return match ($this->smsState()) {
-            'sent'    => 'Texted to ' . number_format((int) $this->sms_sent),
-            'partial' => 'Texted to ' . number_format((int) $this->sms_sent) . ' of ' . number_format($this->smsTotal()),
+            'sent'    => 'Sent to ' . number_format($sent) . ($sent === 1 ? ' recipient' : ' recipients'),
+            'partial' => 'Sent to ' . number_format($sent) . ' of ' . number_format($this->smsTotal()) . ' recipients',
             'failed'  => 'Text not sent',
             'none'    => 'No one to text',
             'off'     => 'Not texted',

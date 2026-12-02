@@ -463,7 +463,7 @@
                     @php $sms = $smsInfo ?? ['on' => false]; @endphp
                     @if($sms['on'] && ($sms['balance'] ?? null) !== null)
                         <div class="sms-credits" id="smsCredits">
-                            <i class="bi bi-chat-left-text"></i> Semaphore balance: <b>{{ number_format($sms['balance']) }}</b> credits
+                            <i class="bi bi-chat-left-text"></i> SMS Credit Balance: <b>{{ number_format($sms['balance']) }}</b>
                         </div>
                     @endif
 
