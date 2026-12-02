@@ -94,19 +94,63 @@
             background: #e8edf5;
         }
 
-        /* Legend overlay */
+        /* Legend overlay. Each incident type in it is also a filter button:
+           click Fire to show only fires, click more to add them, "Show all"
+           to clear. Evac. Center shows/hides the evacuation centers. */
         .map-legend {
             position: absolute;
             top: 12px; right: 12px;
             background: rgba(255,255,255,.95);
             border-radius: 8px;
-            padding: 10px 14px;
+            padding: 10px 8px;
             font-size: .75rem;
             box-shadow: 0 2px 8px rgba(0,0,0,.12);
             z-index: 400;
             line-height: 1.9;
+            width: 168px; /* fixed, so the legend doesn't resize when the "Showing N of M" line appears */
         }
         .map-legend .leg-item { display: flex; align-items: center; gap: 6px; }
+        .map-legend button.leg-item {
+            width: 100%;
+            padding: 0 6px;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            font: inherit;
+            line-height: inherit;
+            color: inherit;
+            text-align: left;
+            cursor: pointer;
+            transition: background-color .15s, opacity .15s, box-shadow .15s;
+        }
+        .map-legend button.leg-item:hover { background: #f1f4fb; }
+        .map-legend button.leg-item:focus-visible { outline: 2px solid #1a3c8f; outline-offset: 1px; }
+        .map-legend .leg-name { flex: 1; white-space: nowrap; }
+        .map-legend .leg-count { min-width: 1.4em; text-align: right; font-size: .68rem; font-weight: 600; color: #6b7280; }
+        /* A type picked as the filter */
+        .map-legend .leg-filter.is-on { background: #e8eefc; box-shadow: inset 0 0 0 1px #1a3c8f; color: #1a3c8f; }
+        .map-legend .leg-filter.is-on .leg-count { color: #1a3c8f; }
+        /* While a filter is on, the types that aren't picked fade */
+        .map-legend.is-filtering .leg-filter:not(.is-on) { opacity: .45; }
+        .map-legend.is-filtering .leg-filter:not(.is-on):hover { opacity: .85; }
+        /* Evacuation centers switched off */
+        .map-legend .leg-evac.is-off { opacity: .45; }
+        .map-legend .leg-evac.is-off .leg-name { text-decoration: line-through; }
+        .map-legend .leg-sep { height: 1px; background: #e5e7eb; margin: 3px 6px; }
+        .map-legend .leg-summary {
+            margin-top: 4px; padding: 4px 6px 0;
+            border-top: 1px solid #e5e7eb;
+            font-size: .68rem; line-height: 1.4; color: #4b5563;
+        }
+        .map-legend .leg-summary[hidden] { display: none; }
+        .map-legend .leg-reset {
+            display: block; margin-top: 2px;
+            border: 0; background: none; padding: 0;
+            font: inherit; font-weight: 700; color: #1a3c8f;
+            text-decoration: underline; cursor: pointer;
+        }
+        .map-legend .leg-reset:focus-visible { outline: 2px solid #1a3c8f; outline-offset: 2px; border-radius: 2px; }
+        .map-legend .leg-reset:hover { color: #12306f; }
         .leg-emoji { font-size: .9rem; width: 16px; text-align: center; }
 
         /* Refresh / Satellite buttons */
@@ -212,7 +256,7 @@
                eating none of the viewport height; on a phone it pushes the
                status key/toggles far below the fold, so it shrinks here. */
             #map { height: 420px; }
-            .map-legend { font-size: .68rem; padding: 8px 10px; line-height: 1.6; }
+            .map-legend { font-size: .68rem; padding: 8px 6px; line-height: 1.6; width: 156px; }
             .btn-refresh { font-size: .72rem; padding: 6px 10px; }
 
             /* Two side-by-side status/toggle cards can get squeezed next
@@ -226,11 +270,19 @@
                buttons all compete for the same corners of the map card —
                shrink and nudge them so none of the three overlap. */
             #map { height: 300px; }
-            .map-legend { top: 8px; right: 8px; padding: 6px 8px; font-size: .62rem; line-height: 1.45; }
+            .map-legend { top: 8px; right: 8px; padding: 6px 4px; font-size: .62rem; line-height: 1.45; width: 126px; }
+            .map-legend button.leg-item { padding: 1px 4px; }
+            .map-legend .leg-count, .map-legend .leg-summary { font-size: .6rem; }
             .leg-emoji { font-size: .78rem; width: 12px; }
             .btn-refresh { padding: 6px 9px; font-size: .66rem; gap: 4px; bottom: 8px; }
             #btnSatellite { left: 8px !important; }
             #btnRefresh { right: 8px !important; }
+        }
+
+        /* On touch screens the legend buttons need to be easier to hit than a
+           mouse pointer requires. Kept last so it wins over the phone rules. */
+        @media (pointer: coarse) {
+            .map-legend button.leg-item { padding-top: 5px; padding-bottom: 5px; }
         }
 
     </style>
@@ -253,14 +305,34 @@
         <div class="map-card">
             <div id="map"></div>
 
-            <!-- Legend -->
-            <div class="map-legend">
-                <div class="leg-item"><span class="leg-emoji">🔥</span> Fire</div>
-                <div class="leg-item"><span class="leg-emoji">🌊</span> Flood</div>
-                <div class="leg-item"><span class="leg-emoji">🚑</span> Medical</div>
-                <div class="leg-item"><span class="leg-emoji">🚗</span> Accident</div>
-                <div class="leg-item"><span class="leg-emoji">⚠️</span> Other</div>
-                <div class="leg-item"><span class="leg-emoji">🏕️</span> Evac. Center</div>
+            <!-- Legend — also the filter: click an incident type to show only
+                 that type (click more to add them; "Show all" clears it).
+                 Evac. Center shows/hides the evacuation centers, the same as
+                 the checkbox under the map. -->
+            <div class="map-legend" id="mapLegend" role="group" aria-label="Filter incidents by type">
+                <button type="button" class="leg-item leg-filter" data-type="fire" aria-pressed="false">
+                    <span class="leg-emoji">🔥</span><span class="leg-name">Fire</span><span class="leg-count"></span>
+                </button>
+                <button type="button" class="leg-item leg-filter" data-type="flood" aria-pressed="false">
+                    <span class="leg-emoji">🌊</span><span class="leg-name">Flood</span><span class="leg-count"></span>
+                </button>
+                <button type="button" class="leg-item leg-filter" data-type="medical" aria-pressed="false">
+                    <span class="leg-emoji">🚑</span><span class="leg-name">Medical</span><span class="leg-count"></span>
+                </button>
+                <button type="button" class="leg-item leg-filter" data-type="accident" aria-pressed="false">
+                    <span class="leg-emoji">🚗</span><span class="leg-name">Accident</span><span class="leg-count"></span>
+                </button>
+                <button type="button" class="leg-item leg-filter" data-type="other" aria-pressed="false">
+                    <span class="leg-emoji">⚠️</span><span class="leg-name">Other</span><span class="leg-count"></span>
+                </button>
+                <div class="leg-sep"></div>
+                <button type="button" class="leg-item leg-evac" id="legEvac" aria-pressed="true" title="Show or hide evacuation centers">
+                    <span class="leg-emoji">🏕️</span><span class="leg-name">Evac. Center</span>
+                </button>
+                <div class="leg-summary" id="legSummary" hidden aria-live="polite">
+                    <span id="legSummaryText"></span>
+                    <button type="button" class="leg-reset" id="legReset">Show all</button>
+                </div>
             </div>
 
             <!-- Satellite toggle -->
@@ -347,9 +419,16 @@
         declined:   '#6b7280',
     };
 
+    // Which legend entry an incident belongs to. Anything that isn't one of
+    // the four named types is drawn with the ⚠️ pin (see getTypeIcon), so it
+    // is "other" here too — the pin you see always matches the legend filter.
+    function incidentTypeKey(type) {
+        const key = String(type ?? '').toLowerCase().trim();
+        return Object.prototype.hasOwnProperty.call(typeIconMap, key) ? key : 'other';
+    }
+
     function getTypeIcon(type) {
-        const key = (type || '').toLowerCase().trim();
-        return typeIconMap[key] || defaultIcon;
+        return typeIconMap[incidentTypeKey(type)] || defaultIcon;
     }
 
     const statusLabel = {
@@ -373,6 +452,13 @@
     let boundaryOverlays = [];
     let hqMarker = null;
     const layerVisible = { incidents: true, evac: true, resp: true, boundary: true };
+
+    // Legend filter: the incident types currently picked (fire, flood, medical,
+    // accident, other). Empty means no filter — everything shows. It is NOT
+    // remembered between visits on purpose: opening the map should always
+    // start from the full picture, so nothing gets missed.
+    const typeFilter = new Set();
+    let incidentsPlotted = false; // true once the incident pins have been drawn
 
     // Lightens a #rrggbb color by `amt` (0-255) — used to build the subtle
     // top-to-bottom gradient on each pin so it reads as a glossy droplet
@@ -491,6 +577,9 @@
         }
 
         onRemove() {
+            // A pin that gets hidden (legend filter, layer checkbox) must not
+            // leave its popup floating on the map with nothing under it.
+            if (this.infoWindow) this.infoWindow.close();
             if (this.div && this.div.parentNode) this.div.parentNode.removeChild(this.div);
             this.div = null;
         }
@@ -811,9 +900,13 @@
                 pulse: ['review', 'awaiting', 'needs_team'].includes(statusKey),
                 popupContent: content,
             });
-            if (!layerVisible.incidents) marker.setMap(null);
+            marker.typeKey = incidentTypeKey(incident.emergency_type);
+            showMarker(marker, layerVisible.incidents && passesTypeFilter(marker));
             incidentMarkers.push(marker);
         });
+
+        incidentsPlotted = true;
+        updateLegend(); // fills in the per-type counts
     }
 
     function renderEvacuationMarkers() {
@@ -893,7 +986,10 @@
                     </div>`;
 
                 const marker = emojiOverlay(rLat, rLng, emoji, '#7c3aed', { size: 34, popupContent: content });
-                if (!layerVisible.resp) marker.setMap(null);
+                // A responder pin follows its incident: filter to Fire and only
+                // the responders at fires stay on the map.
+                marker.typeKey = incidentTypeKey(incident.emergency_type);
+                showMarker(marker, layerVisible.resp && passesTypeFilter(marker));
                 respMarkers.push(marker);
             });
         });
@@ -909,14 +1005,108 @@
 
     function toggleLayer(type, show) {
         layerVisible[type] = show;
+        // Incident and responder pins also answer to the legend's type
+        // filter, so they are redrawn through applyFilters().
+        if (type === 'incidents' || type === 'resp') {
+            applyFilters();
+            return;
+        }
         let list;
         if (type === 'evac') list = evacMarkers;
-        if (type === 'resp') list = respMarkers;
-        if (type === 'incidents') list = incidentMarkers;
         if (type === 'boundary') list = boundaryOverlays;
         if (!list) return;
         list.forEach(o => o.setMap(show ? map : null));
+        updateLegend(); // keeps the legend's Evac. Center button in step with its checkbox
     }
+
+    // ── Legend filter ──
+    // Click Fire / Flood / Medical / Accident / Other in the legend to show
+    // only those incident types (click more to add them, click again to drop
+    // one). Nothing picked = everything shows.
+
+    function passesTypeFilter(marker) {
+        return typeFilter.size === 0 || typeFilter.has(marker.typeKey);
+    }
+
+    // Puts a pin on the map / takes it off, only when that changes anything.
+    function showMarker(marker, on) {
+        const target = on ? map : null;
+        if (marker.getMap() !== target) marker.setMap(target);
+    }
+
+    function applyFilters() {
+        incidentMarkers.forEach(m => showMarker(m, layerVisible.incidents && passesTypeFilter(m)));
+        respMarkers.forEach(m => showMarker(m, layerVisible.resp && passesTypeFilter(m)));
+        updateLegend();
+    }
+
+    // Brings the legend in line with the current state: which types are
+    // picked, how many incidents of each type are on the map, the
+    // "Showing N of M" line, and the Evac. Center button.
+    function updateLegend() {
+        const legend = document.getElementById('mapLegend');
+        if (!legend) return;
+
+        const counts = {};
+        incidentMarkers.forEach(m => { counts[m.typeKey] = (counts[m.typeKey] || 0) + 1; });
+
+        legend.querySelectorAll('.leg-filter').forEach(btn => {
+            const on = typeFilter.has(btn.dataset.type);
+            btn.classList.toggle('is-on', on);
+            btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            btn.querySelector('.leg-count').textContent = incidentsPlotted ? (counts[btn.dataset.type] || 0) : '';
+        });
+
+        const filtering = typeFilter.size > 0;
+        legend.classList.toggle('is-filtering', filtering);
+
+        const evacBtn = document.getElementById('legEvac');
+        evacBtn.classList.toggle('is-off', !layerVisible.evac);
+        evacBtn.setAttribute('aria-pressed', layerVisible.evac ? 'true' : 'false');
+
+        const summary = document.getElementById('legSummary');
+        summary.hidden = !filtering;
+        if (filtering) {
+            const total = incidentMarkers.length;
+            const shown = layerVisible.incidents ? incidentMarkers.filter(passesTypeFilter).length : 0;
+            document.getElementById('legSummaryText').textContent =
+                `Showing ${shown} of ${total} incident${total === 1 ? '' : 's'}`;
+        }
+    }
+
+    // "Show Reported Incidents" switched on/off from code, checkbox kept in step.
+    function setIncidentsLayer(on) {
+        layerVisible.incidents = on;
+        document.getElementById('chkIncidents').checked = on;
+    }
+
+    document.getElementById('mapLegend').addEventListener('click', e => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+
+        if (btn.classList.contains('leg-filter')) {
+            const type = btn.dataset.type;
+            if (typeFilter.has(type)) {
+                typeFilter.delete(type);
+            } else {
+                typeFilter.add(type);
+                // Picking a type means "show me these" — bring the incidents
+                // back if the checkbox under the map had them switched off.
+                setIncidentsLayer(true);
+            }
+            applyFilters();
+        } else if (btn.id === 'legEvac') {
+            const on = !layerVisible.evac;
+            document.getElementById('chkEvac').checked = on;
+            toggleLayer('evac', on);
+        } else if (btn.id === 'legReset') {
+            typeFilter.clear();
+            setIncidentsLayer(true);
+            applyFilters();
+        }
+    });
+
+    updateLegend(); // initial state: nothing picked, Evac. Center on
 
     function refreshMap() {
         // Also clears the server-side boundary cache so stale/missing
