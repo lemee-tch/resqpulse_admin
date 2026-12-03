@@ -75,6 +75,15 @@
         .tab-bar { overflow-x: auto; scrollbar-width: none; }
         .tab-bar::-webkit-scrollbar { display: none; }
         .tab-btn { white-space: nowrap; flex-shrink: 0; }
+        /* The open tab has a blue line over the grey one under the bar. A bar
+           that scrolls cuts off whatever hangs below it, so that blue line was
+           never drawn and the open tab only changed colour (the same colour
+           the mouse gives a tab it is over). The grey line is drawn inside
+           the bar instead, so the blue one shows. Phones: see responsive. */
+        @media (min-width: 641px) {
+            .tab-bar { border-bottom: 0; box-shadow: inset 0 -2px 0 #e5e7eb; }
+            .tab-btn { margin-bottom: 0; }
+        }
         .main-wrap, .content { min-width: 0; }
         @media (max-width: 560px) { .tab-btn { padding: 10px 12px; } }
 
@@ -313,6 +322,21 @@
                 <span>Every new report waits here for your review. Open <strong>View</strong> to check the photos, description and reporter, then approve or decline it there. Approving sends it right away to the response team you choose there; you can notify more teams from its page on <strong>Active</strong>.</span>
             </div>
 
+            <!-- FILTER BAR (barangay — the same one the Active and Resolved tabs have) -->
+            <div class="filter-bar">
+                <select class="filter-select" id="filterBarangayP" aria-label="Filter by barangay">
+                    <option value="">All Barangays</option>
+                    @foreach ($barangayList as $brgy)
+                        <option value="{{ strtolower($brgy) }}">{{ $brgy }}</option>
+                    @endforeach
+                    <option value="outside rosales">Outside Rosales</option>
+                </select>
+
+                <button class="btn-clear" id="btnClearP">Clear Filter</button>
+            </div>
+
+            <div class="results-count" id="resultsCountP"></div>
+
             <div class="table-card">
                 <table class="incidents-table">
                     <thead>
@@ -323,10 +347,12 @@
                             <th></th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="pendingBody">
                         @forelse($pendingIncidents as $inc)
                         @php extract($rowData($inc)); @endphp
-                        <tr class="incident-row" data-href="{{ route('incident.detail', $inc->id) }}">
+                        <tr class="incident-row"
+                            data-search="{{ strtolower($inc->emergency_type.' '.$inc->location.' '.$inc->landmark.' '.$reporterName) }}"
+                            data-href="{{ route('incident.detail', $inc->id) }}">
                             <td>{{ $inc->emergency_type }}</td>
                             <td class="td-location">
                                 {{ $inc->location ?: '—' }}
@@ -355,6 +381,10 @@
                         @endforelse
                     </tbody>
                 </table>
+                <div id="pendingNoMatch" class="no-results" style="display:none;">
+                    <i class="bi bi-search"></i>
+                    No pending reports match this barangay.
+                </div>
             </div>
 
         </div>
@@ -491,6 +521,21 @@
                 <span>The responding team sent their <strong>Initial report</strong> for these incidents. Open <strong>View</strong> to read it, correct it if something is wrong, then approve it to mark the incident resolved, or return it to the team with what needs fixing. A returned report goes back to Active until they send it again.</span>
             </div>
 
+            <!-- FILTER BAR (barangay — the same one the Active and Resolved tabs have) -->
+            <div class="filter-bar">
+                <select class="filter-select" id="filterBarangayR" aria-label="Filter by barangay">
+                    <option value="">All Barangays</option>
+                    @foreach ($barangayList as $brgy)
+                        <option value="{{ strtolower($brgy) }}">{{ $brgy }}</option>
+                    @endforeach
+                    <option value="outside rosales">Outside Rosales</option>
+                </select>
+
+                <button class="btn-clear" id="btnClearR">Clear Filter</button>
+            </div>
+
+            <div class="results-count" id="resultsCountR"></div>
+
             <div class="table-card">
                 <table class="incidents-table">
                     <thead>
@@ -503,13 +548,15 @@
                             <th>Action</th>
                         </tr>
                     </thead>
-                    <tbody>
+                    <tbody id="reviewBody">
                         @forelse($forReviewIncidents as $inc)
                         @php
                             extract($rowData($inc));
                             $sentAt = $inc->report_submitted_at ?? $inc->updated_at;
                         @endphp
-                        <tr class="incident-row" data-href="{{ route('incident.detail', $inc->id) }}">
+                        <tr class="incident-row"
+                            data-search="{{ strtolower($inc->emergency_type.' '.$inc->location.' '.$inc->landmark.' '.$reporterName) }}"
+                            data-href="{{ route('incident.detail', $inc->id) }}">
                             <td><span class="{{ $priorityClass }}">{{ $priorityLabel }}</span></td>
                             <td>
                                 {{ $inc->emergency_type }}
@@ -540,6 +587,10 @@
                         @endforelse
                     </tbody>
                 </table>
+                <div id="reviewNoMatch" class="no-results" style="display:none;">
+                    <i class="bi bi-search"></i>
+                    No reports for review match this barangay.
+                </div>
             </div>
         </div>
 
@@ -832,6 +883,51 @@
         const tab = new URLSearchParams(window.location.search).get('tab');
         if (tab) openTab(tab);
     })();
+
+    // Pending and For Review tabs: the barangay filter on its own, so every
+    // status has it. It matches exactly like the Active and Resolved filters
+    // (barangayOk above), so an incident is "in" the same barangay on every
+    // tab. Each tab keeps its own choice: a barangay picked while browsing
+    // Resolved never hides a new report waiting on Pending.
+    function barangayOnlyFilter(ids) {
+        const select = document.getElementById(ids.select);
+        if (!select) return;
+
+        const clearBtn = document.getElementById(ids.clear);
+        const counter  = document.getElementById(ids.count);
+        const noMatch  = document.getElementById(ids.noMatch);
+        const rows     = Array.from(document.querySelectorAll(ids.rows));
+        const total    = rows.length;
+
+        function apply() {
+            let visible = 0;
+            rows.forEach(row => {
+                const ok = barangayOk(row, select.value);
+                row.style.display = ok ? '' : 'none';
+                if (ok) visible++;
+            });
+            counter.innerHTML = `Showing <strong>${visible}</strong> of <strong>${total}</strong> ${ids.noun}`;
+            noMatch.style.display = (visible === 0 && total > 0) ? 'block' : 'none';
+        }
+
+        select.addEventListener('change', apply);
+        clearBtn.addEventListener('click', () => {
+            select.value = '';
+            apply();
+        });
+        apply();
+
+        // After Back / Forward the browser puts the dropdown back to what was
+        // chosen, but only after this script has already run once. Run it
+        // again when the page is shown, or the list would show every report
+        // under a dropdown that says "Carmen East".
+        window.addEventListener('pageshow', apply);
+    }
+
+    barangayOnlyFilter({ select: 'filterBarangayP', clear: 'btnClearP', count: 'resultsCountP', noMatch: 'pendingNoMatch',
+                         rows: '#pendingBody tr.incident-row', noun: 'pending reports' });
+    barangayOnlyFilter({ select: 'filterBarangayR', clear: 'btnClearR', count: 'resultsCountR', noMatch: 'reviewNoMatch',
+                         rows: '#reviewBody tr.incident-row', noun: 'reports for review' });
 </script>
 @include('partials.sos-alert-overlay')
 </body>

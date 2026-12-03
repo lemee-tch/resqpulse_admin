@@ -152,6 +152,15 @@
         .tab-bar { overflow-x: auto; scrollbar-width: none; }
         .tab-bar::-webkit-scrollbar { display: none; }
         .tab-btn { white-space: nowrap; flex-shrink: 0; }
+        /* The open tab has a blue line over the grey one under the bar. A bar
+           that scrolls cuts off whatever hangs below it, so that blue line was
+           never drawn and the open tab only changed colour (the same colour
+           the mouse gives a tab it is over). The grey line is drawn inside
+           the bar instead, so the blue one shows. Phones: see responsive. */
+        @media (min-width: 641px) {
+            .tab-bar { border-bottom: 0; box-shadow: inset 0 -2px 0 #e5e7eb; }
+            .tab-btn { margin-bottom: 0; }
+        }
         .main-wrap, .content { min-width: 0; }
         @media (max-width: 560px) { .tab-btn { padding: 10px 12px; } }
 

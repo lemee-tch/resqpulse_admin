@@ -419,12 +419,22 @@
         declined:   '#6b7280',
     };
 
-    // Which legend entry an incident belongs to. Anything that isn't one of
-    // the four named types is drawn with the ⚠️ pin (see getTypeIcon), so it
-    // is "other" here too — the pin you see always matches the legend filter.
+    // The apps save an incident's type as Fire, Flood, Earthquake, Accident,
+    // Medical Emergency, Landslide, SOS Emergency or Other. Four of those have
+    // their own legend entry and pin — "Medical Emergency" is the one the 🚑
+    // Medical entry stands for ("medical" is kept for rows saved under the old
+    // name). Everything else is "other".
+    const legendTypeOf = {
+        'fire': 'fire', 'flood': 'flood', 'accident': 'accident',
+        'medical emergency': 'medical', 'medical': 'medical',
+    };
+
+    // Which legend entry an incident belongs to. Anything without its own
+    // entry is drawn with the ⚠️ pin (see getTypeIcon), so it is "other" here
+    // too — the pin you see always matches the legend filter.
     function incidentTypeKey(type) {
-        const key = String(type ?? '').toLowerCase().trim();
-        return Object.prototype.hasOwnProperty.call(typeIconMap, key) ? key : 'other';
+        const name = String(type ?? '').toLowerCase().trim();
+        return Object.prototype.hasOwnProperty.call(legendTypeOf, name) ? legendTypeOf[name] : 'other';
     }
 
     function getTypeIcon(type) {
